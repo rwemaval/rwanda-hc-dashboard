@@ -336,20 +336,26 @@ def load_map_data():
         # Fill any remaining NaN values with 'Health Center'
         hc_gdf['facility_category'] = hc_gdf['facility_category'].fillna('Health Center')
         
-        # Add hospital referral mapping to health centers
+        # Add hospital referral mapping and road distance to health centers
         hc_to_hospital = {}
+        hc_to_dist = {}
         for _, road in hc_roads.iterrows():
             hc_name = road.get('HC_Name', '')
             hosp_name = road.get('Hosp_name', '')
+            dist = road.get('distance_km')
             if hc_name and hosp_name:
                 hc_to_hospital[hc_name] = hosp_name
-        
-        # Map hospitals to health centers
+            if hc_name and pd.notna(dist):
+                hc_to_dist[hc_name] = dist
+
+        # Map hospitals and distances to health centers
         hc_gdf['referral_hospital'] = hc_gdf['HC_Name'].map(hc_to_hospital)
+        hc_gdf['dist_to_hospital_km'] = hc_gdf['HC_Name'].map(hc_to_dist)
         # Try alternative mapping if some are missing
         unmapped = hc_gdf['referral_hospital'].isna()
         if unmapped.any():
             hc_gdf.loc[unmapped, 'referral_hospital'] = hc_gdf.loc[unmapped, 'Health center'].map(hc_to_hospital)
+            hc_gdf.loc[unmapped, 'dist_to_hospital_km'] = hc_gdf.loc[unmapped, 'Health center'].map(hc_to_dist)
         
         hosp_geometry = [Point(xy) for xy in zip(hosp_df['Longitude'], hosp_df['Latitude'])]
         hosp_gdf = gpd.GeoDataFrame(hosp_df, geometry=hosp_geometry, crs='EPSG:4326')
@@ -523,106 +529,102 @@ def create_optimized_map(map_data, show_roads=True, show_health_posts=False,
         ))
     
     # Add health centers with different colors for Medicalized Health Centers
+    def _dist_label(df):
+        """Build customdata list showing referral hospital and road distance."""
+        labels = []
+        for _, r in df.iterrows():
+            hosp = r.get('referral_hospital') or '—'
+            d = r.get('dist_to_hospital_km')
+            dist = f"{d:.1f} km" if pd.notna(d) else 'N/A'
+            labels.append(f"→ {hosp}: {dist}")
+        return labels
+
     if hc_points is not None and not hc_points.empty:
         # Check if we have facility category information
         if 'facility_category' in hc_points.columns:
             # Separate regular health centers and medicalized health centers
             regular_hc = hc_points[hc_points['facility_category'] == 'Health Center']
             medicalized_hc = hc_points[hc_points['facility_category'] == 'Medicalized Health Center']
-            
+
             # Add regular health centers (blue)
             if show_hc and not regular_hc.empty:
                 if selected_facility and selected_facility in regular_hc['HC_Name'].values:
-                    # Highlight selected facility
                     selected = regular_hc[regular_hc['HC_Name'] == selected_facility]
                     others = regular_hc[regular_hc['HC_Name'] != selected_facility]
-                    
                     if not others.empty:
                         traces.append(go.Scattermapbox(
                             mode='markers',
-                            lon=others.geometry.x,
-                            lat=others.geometry.y,
+                            lon=others.geometry.x, lat=others.geometry.y,
                             marker=dict(size=8, color='#3498db', opacity=0.3),
                             text=others['HC_Name'],
-                            hovertemplate='<b>Health Center</b><br>%{text}<extra></extra>',
-                            showlegend=False,
-                            name='Health Centers'
+                            customdata=_dist_label(others),
+                            hovertemplate='<b>Health Center</b><br>%{text}<br>%{customdata}<extra></extra>',
+                            showlegend=False, name='Health Centers'
                         ))
-                    
                     traces.append(go.Scattermapbox(
                         mode='markers',
-                        lon=selected.geometry.x,
-                        lat=selected.geometry.y,
+                        lon=selected.geometry.x, lat=selected.geometry.y,
                         marker=dict(size=15, color='red', opacity=1),
                         text=selected['HC_Name'],
-                        hovertemplate='<b>SELECTED: Health Center</b><br>%{text}<extra></extra>',
-                        showlegend=False,
-                        name='Selected'
+                        customdata=_dist_label(selected),
+                        hovertemplate='<b>SELECTED: Health Center</b><br>%{text}<br>%{customdata}<extra></extra>',
+                        showlegend=False, name='Selected'
                     ))
                 else:
                     traces.append(go.Scattermapbox(
                         mode='markers',
-                        lon=regular_hc.geometry.x,
-                        lat=regular_hc.geometry.y,
+                        lon=regular_hc.geometry.x, lat=regular_hc.geometry.y,
                         marker=dict(size=8, color='#3498db', opacity=0.8),
                         text=regular_hc['HC_Name'],
-                        hovertemplate='<b>Health Center</b><br>%{text}<extra></extra>',
-                        showlegend=False,
-                        name='Health Centers'
+                        customdata=_dist_label(regular_hc),
+                        hovertemplate='<b>Health Center</b><br>%{text}<br>%{customdata}<extra></extra>',
+                        showlegend=False, name='Health Centers'
                     ))
-            
+
             # Add medicalized health centers (green)
             if show_mhc and not medicalized_hc.empty:
                 if selected_facility and selected_facility in medicalized_hc['HC_Name'].values:
-                    # Highlight selected facility
                     selected = medicalized_hc[medicalized_hc['HC_Name'] == selected_facility]
                     others = medicalized_hc[medicalized_hc['HC_Name'] != selected_facility]
-                    
                     if not others.empty:
                         traces.append(go.Scattermapbox(
                             mode='markers',
-                            lon=others.geometry.x,
-                            lat=others.geometry.y,
+                            lon=others.geometry.x, lat=others.geometry.y,
                             marker=dict(size=10, color='#2ecc71', opacity=0.3),
                             text=others['HC_Name'],
-                            hovertemplate='<b>Medicalized Health Center</b><br>%{text}<extra></extra>',
-                            showlegend=False,
-                            name='Medicalized HC'
+                            customdata=_dist_label(others),
+                            hovertemplate='<b>Medicalized Health Center</b><br>%{text}<br>%{customdata}<extra></extra>',
+                            showlegend=False, name='Medicalized HC'
                         ))
-                    
                     traces.append(go.Scattermapbox(
                         mode='markers',
-                        lon=selected.geometry.x,
-                        lat=selected.geometry.y,
+                        lon=selected.geometry.x, lat=selected.geometry.y,
                         marker=dict(size=15, color='red', opacity=1),
                         text=selected['HC_Name'],
-                        hovertemplate='<b>SELECTED: Medicalized Health Center</b><br>%{text}<extra></extra>',
-                        showlegend=False,
-                        name='Selected'
+                        customdata=_dist_label(selected),
+                        hovertemplate='<b>SELECTED: Medicalized Health Center</b><br>%{text}<br>%{customdata}<extra></extra>',
+                        showlegend=False, name='Selected'
                     ))
                 else:
                     traces.append(go.Scattermapbox(
                         mode='markers',
-                        lon=medicalized_hc.geometry.x,
-                        lat=medicalized_hc.geometry.y,
+                        lon=medicalized_hc.geometry.x, lat=medicalized_hc.geometry.y,
                         marker=dict(size=10, color='#2ecc71', opacity=0.9),
                         text=medicalized_hc['HC_Name'],
-                        hovertemplate='<b>Medicalized Health Center</b><br>%{text}<extra></extra>',
-                        showlegend=False,
-                        name='Medicalized HC'
+                        customdata=_dist_label(medicalized_hc),
+                        hovertemplate='<b>Medicalized Health Center</b><br>%{text}<br>%{customdata}<extra></extra>',
+                        showlegend=False, name='Medicalized HC'
                     ))
         else:
-            # No category info, show all as regular health centers
             if show_hc:
                 traces.append(go.Scattermapbox(
                     mode='markers',
-                    lon=hc_points.geometry.x,
-                    lat=hc_points.geometry.y,
+                    lon=hc_points.geometry.x, lat=hc_points.geometry.y,
                     marker=dict(size=8, color='#3498db', opacity=0.8),
                     text=hc_points['HC_Name'],
-                    hovertemplate='<b>Health Center</b><br>%{text}<extra></extra>',
-                    showlegend=False,
-                    name='Health Centers'
+                    customdata=_dist_label(hc_points),
+                    hovertemplate='<b>Health Center</b><br>%{text}<br>%{customdata}<extra></extra>',
+                    showlegend=False, name='Health Centers'
                 ))
     
     # Add hospitals with P icon
@@ -1574,7 +1576,7 @@ def main():
 
             # ── Detail tables ────────────────────────────────────────────────
             detail_tab1, detail_tab2, detail_tab3, detail_tab4 = st.tabs([
-                "♦️ MHC → DH Candidates",
+                "● MHC → DH Candidates",
                 "🟠 HC → MHC Candidates",
                 "🟢 Existing MHCs",
                 "📋 All Facilities"
