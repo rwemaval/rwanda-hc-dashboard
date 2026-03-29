@@ -357,7 +357,7 @@ def load_map_data():
         # Create NRH dataframe
         nrh_data = [
             {'Hospital Name': 'CHUK', 'Latitude': -1.9536, 'Longitude': 30.0606},
-            {'Hospital Name': 'CHUB', 'Latitude': -2.4667, 'Longitude': 28.8667},
+            {'Hospital Name': 'CHUB', 'Latitude': -2.609948449571774, 'Longitude': 29.735919691465643},
             {'Hospital Name': 'RMH', 'Latitude': -1.9431, 'Longitude': 30.0616}
         ]
         nrh_df = pd.DataFrame(nrh_data)
