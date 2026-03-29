@@ -484,8 +484,8 @@ def create_optimized_map(map_data, show_roads=True, show_health_posts=False,
     # Batch process roads if enabled
     if show_roads:
         if hc_roads is not None and not hc_roads.empty:
-            # Process roads (limit for performance)
-            for idx, road in hc_roads.head(100).iterrows():
+            # Process all roads
+            for idx, road in hc_roads.iterrows():
                 road_geometry = road.geometry
                 if road_geometry and road_geometry.geom_type == 'LineString':
                     lon, lat = map(list, road_geometry.xy)
@@ -526,32 +526,32 @@ def create_optimized_map(map_data, show_roads=True, show_health_posts=False,
                             hoverinfo='skip'
                         ))
     
-    # Draw straight dashed lines for HCs that have no road in the GeoPackage
-    if show_roads and hc_points is not None and not hc_points.empty and hosp_points is not None:
-        hcs_with_roads = set(hc_roads['HC_Name'].dropna().tolist()) if hc_roads is not None and not hc_roads.empty else set()
+    # Draw straight lines for HCs with missing/null road geometry
+    if show_roads and hc_roads is not None and not hc_roads.empty and hosp_points is not None:
         hosp_coord_map = {
             row['Hospital Name']: (row['Latitude'], row['Longitude'])
             for _, row in hosp_points.iterrows()
             if pd.notna(row.get('Latitude')) and pd.notna(row.get('Longitude'))
         }
-        for _, hc in hc_points.iterrows():
-            hc_name = hc.get('HC_Name') or hc.get('Health center', '')
-            if hc_name in hcs_with_roads:
-                continue
-            ref_hosp = hc.get('referral_hospital')
-            if not ref_hosp or ref_hosp not in hosp_coord_map:
-                continue
-            hc_lat, hc_lon = hc.geometry.y, hc.geometry.x
-            hosp_lat, hosp_lon = hosp_coord_map[ref_hosp]
-            traces.append(go.Scattermapbox(
-                lat=[hc_lat, hosp_lat],
-                lon=[hc_lon, hosp_lon],
-                mode='lines',
-                hoverinfo='text',
-                hovertext=f"{hc_name} → {ref_hosp} (straight line, no road data)",
-                line=dict(width=1, color='rgba(100, 200, 255, 0.2)'),
-                showlegend=False
-            ))
+        missing_geom = hc_roads[hc_roads.geometry.isna()]
+        for _, road in missing_geom.iterrows():
+            hc_name = road.get('HC_Name', '')
+            ref_hosp = road.get('Hosp_name', '')
+            hc_lat, hc_lon = road.get('Lat_hc'), road.get('Long_hc')
+            hosp_lat, hosp_lon = road.get('Lat_hosp'), road.get('Long_hosp')
+            if pd.isna(hc_lat) or pd.isna(hc_lon):
+                if ref_hosp in hosp_coord_map:
+                    hosp_lat, hosp_lon = hosp_coord_map[ref_hosp]
+            if pd.notna(hc_lat) and pd.notna(hc_lon) and pd.notna(hosp_lat) and pd.notna(hosp_lon):
+                traces.append(go.Scattermapbox(
+                    lat=[hc_lat, hosp_lat],
+                    lon=[hc_lon, hosp_lon],
+                    mode='lines',
+                    hoverinfo='text',
+                    hovertext=f"{hc_name} → {ref_hosp} (straight line — no road data)",
+                    line=dict(width=1, color='rgba(100, 200, 255, 0.2)'),
+                    showlegend=False
+                ))
 
     # Add health posts if enabled
     if show_health_posts and hp_gdf is not None and not hp_gdf.empty:
