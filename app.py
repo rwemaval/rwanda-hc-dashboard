@@ -482,76 +482,32 @@ def create_optimized_map(map_data, show_roads=True, show_health_posts=False,
         ))
     
     # Batch process roads if enabled
-    if show_roads:
-        if hc_roads is not None and not hc_roads.empty:
-            # Process all roads
-            for idx, road in hc_roads.iterrows():
-                road_geometry = road.geometry
-                if road_geometry and road_geometry.geom_type == 'LineString':
-                    lon, lat = map(list, road_geometry.xy)
-                    
-                    # Calculate distance
-                    road_distance = road['distance_km'] if 'distance_km' in road else calculate_road_length(road_geometry)
-                    hover_text = f"{road.get('HC_Name', 'HC')} → {road.get('Hosp_name', 'Hospital')}: {road_distance:.1f} km"
-                    
-                    # Add road trace
-                    traces.append(go.Scattermapbox(
-                        lat=lat,
-                        lon=lon,
-                        mode='lines',
-                        hoverinfo='text',
-                        hovertext=hover_text,
-                        line=dict(width=1.5, color='rgba(100, 200, 255, 0.4)'),
-                        showlegend=False
-                    ))
-                    
-                    # Add distance label
-                    if show_distances and len(lon) >= 2:
-                        mid_idx = len(lon) // 2
-                        label_text = f'{road_distance:.1f} km'
-                        
-                        # Add travel time if cached
-                        if show_travel_times and 'Long_hc' in road and 'Lat_hc' in road:
-                            cache_key = f"{road['Long_hc']}_{road['Lat_hc']}_{road['Long_hosp']}_{road['Lat_hosp']}"
-                            if cache_key in st.session_state.travel_time_cache:
-                                label_text += f' ({st.session_state.travel_time_cache[cache_key]:.1f}h)'
-                        
-                        traces.append(go.Scattermapbox(
-                            mode='text',
-                            lon=[lon[mid_idx]],
-                            lat=[lat[mid_idx]],
-                            text=label_text,
-                            textfont=dict(size=8, color='white', family='Arial'),
-                            showlegend=False,
-                            hoverinfo='skip'
-                        ))
-    
-    # Draw straight lines for HCs with missing/null road geometry
-    if show_roads and hc_roads is not None and not hc_roads.empty and hosp_points is not None:
-        hosp_coord_map = {
-            row['Hospital Name']: (row['Latitude'], row['Longitude'])
-            for _, row in hosp_points.iterrows()
-            if pd.notna(row.get('Latitude')) and pd.notna(row.get('Longitude'))
-        }
-        missing_geom = hc_roads[hc_roads.geometry.isna()]
-        for _, road in missing_geom.iterrows():
-            hc_name = road.get('HC_Name', '')
-            ref_hosp = road.get('Hosp_name', '')
-            hc_lat, hc_lon = road.get('Lat_hc'), road.get('Long_hc')
-            hosp_lat, hosp_lon = road.get('Lat_hosp'), road.get('Long_hosp')
-            if pd.isna(hc_lat) or pd.isna(hc_lon):
-                if ref_hosp in hosp_coord_map:
-                    hosp_lat, hosp_lon = hosp_coord_map[ref_hosp]
-            if pd.notna(hc_lat) and pd.notna(hc_lon) and pd.notna(hosp_lat) and pd.notna(hosp_lon):
-                traces.append(go.Scattermapbox(
-                    lat=[hc_lat, hosp_lat],
-                    lon=[hc_lon, hosp_lon],
-                    mode='lines',
-                    hoverinfo='text',
-                    hovertext=f"{hc_name} → {ref_hosp} (straight line — no road data)",
-                    line=dict(width=1, color='rgba(100, 200, 255, 0.2)'),
-                    showlegend=False
-                ))
+    if show_roads and hc_roads is not None and not hc_roads.empty:
+        # Combine all roads into ONE trace using None separators (much faster than one trace per road)
+        all_lats, all_lons = [], []
+        for _, road in hc_roads.iterrows():
+            geom = road.geometry
+            if geom and geom.geom_type == 'LineString':
+                lon, lat = map(list, geom.xy)
+                all_lats += lat + [None]
+                all_lons += lon + [None]
+            elif pd.isna(geom) or geom is None:
+                # Straight line fallback for null geometry using coordinate columns
+                hc_lat, hc_lon = road.get('Lat_hc'), road.get('Long_hc')
+                hosp_lat, hosp_lon = road.get('Lat_hosp'), road.get('Long_hosp')
+                if pd.notna(hc_lat) and pd.notna(hc_lon) and pd.notna(hosp_lat) and pd.notna(hosp_lon):
+                    all_lats += [hc_lat, hosp_lat, None]
+                    all_lons += [hc_lon, hosp_lon, None]
+
+        if all_lats:
+            traces.append(go.Scattermapbox(
+                lat=all_lats,
+                lon=all_lons,
+                mode='lines',
+                hoverinfo='skip',
+                line=dict(width=1, color='rgba(100, 200, 255, 0.35)'),
+                showlegend=False
+            ))
 
     # Add health posts if enabled
     if show_health_posts and hp_gdf is not None and not hp_gdf.empty:
