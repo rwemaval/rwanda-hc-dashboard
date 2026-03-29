@@ -1150,11 +1150,10 @@ def main():
                 st.info(f"No OPD data for {selected_alert_sub}.")
             else:
 
-                # Sub-district median for reference month
-                sub_median = tbl['OPD_total'].median()
-                sub_mean   = tbl['OPD_total'].mean()
+                # Sub-district average for reference month
+                sub_avg = tbl['OPD_total'].mean()
 
-                tbl['pct_vs_median'] = (tbl['OPD_total'] / sub_median * 100).round(1)
+                tbl['pct_vs_median'] = (tbl['OPD_total'] / sub_avg * 100).round(1)
                 tbl['trend_pct'] = ((tbl['OPD_total'] - tbl['prev_3m_avg']) / tbl['prev_3m_avg'].replace(0, float('nan')) * 100).round(1)
 
                 def status_icon(pct):
@@ -1181,8 +1180,8 @@ def main():
 
                 c1, c2, c3, c4, c5 = st.columns(5)
                 c1.metric("Facilities", len(tbl))
-                c2.metric("Sub-District Median", f"{sub_median:,.0f}",
-                          help="Median OPD across all facilities for the selected month")
+                c2.metric("Sub-District Average", f"{sub_avg:,.0f}",
+                          help="Average OPD across all facilities for the selected month")
                 c3.metric("🔴 Very few visits",  n_veryfew)
                 c4.metric("🟡 Few visits",       n_few)
                 c5.metric("🟢 Normal / 🔵 High visits", f"{n_normal} / {n_high}")
@@ -1209,10 +1208,10 @@ def main():
                     template='plotly_dark',
                     height=max(500, len(tbl) * row_height + 180)
                 )
-                # Median reference line
+                # Average reference line
                 fig_alert.add_vline(
-                    x=sub_median, line_dash="dash", line_color="white", line_width=1.5,
-                    annotation_text=f"Sub-district median: {sub_median:,.0f}",
+                    x=sub_avg, line_dash="dash", line_color="white", line_width=1.5,
+                    annotation_text=f"Sub-district average: {sub_avg:,.0f}",
                     annotation_position="top right",
                     annotation_font=dict(size=11, color="white")
                 )
@@ -1232,7 +1231,7 @@ def main():
 
                 # Detail table
                 st.markdown(f"#### Monthly Detail — {selected_month.strftime('%B %Y')}")
-                st.caption("**Sub-district median** = middle value across all facilities this month  |  **3-month avg** = each facility's own average over the previous 3 months")
+                st.caption("**Sub-district average** = mean OPD across all facilities this month  |  **3-month avg** = each facility's own average over the previous 3 months")
                 display_tbl = (
                     tbl[['Status', 'name', 'facility_category', 'OPD_total',
                          'prev_3m_avg', 'pct_vs_median', 'Trend (3M)']]
@@ -1242,14 +1241,14 @@ def main():
                         'facility_category': 'Type',
                         'OPD_total': f'OPD ({selected_month.strftime("%b %Y")})',
                         'prev_3m_avg': '3-Month Avg',
-                        'pct_vs_median': '% of Median',
+                        'pct_vs_median': '% of Average',
                     })
                 )
                 st.dataframe(
                     display_tbl.style.format({
                         f'OPD ({selected_month.strftime("%b %Y")})': '{:,.0f}',
                         '3-Month Avg': '{:,.0f}',
-                        '% of Median': '{:.1f}%',
+                        '% of Average': '{:.1f}%',
                     }),
                     use_container_width=True, hide_index=True
                 )
@@ -1410,6 +1409,9 @@ def main():
                 above = " ⚡ above avg" if row.get("above_avg_dist") else ""
                 return f"Distance to {ref}: {dist_str}{above}"
 
+            # Compute global average referral distance for display
+            avg_ref_dist = mapping_df["dist_km_to_referral"].dropna().mean()
+
             mapping_df["_label"] = (
                 mapping_df["name"] + "<br>" +
                 mapping_df["District"].fillna("") + " | " +
@@ -1425,6 +1427,7 @@ def main():
 
             with col_legend:
                 st.markdown("#### Legend")
+                st.info(f"⚡ **Above avg** = referral distance > **{avg_ref_dist:.1f} km** (national average)")
                 legend_items = [
                     ("◆", "#a855f7", "MHC → District Hospital"),
                     ("●", "#c0392b", "HC → MHC (high-vol + far)"),
