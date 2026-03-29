@@ -526,6 +526,33 @@ def create_optimized_map(map_data, show_roads=True, show_health_posts=False,
                             hoverinfo='skip'
                         ))
     
+    # Draw straight dashed lines for HCs that have no road in the GeoPackage
+    if show_roads and hc_points is not None and not hc_points.empty and hosp_points is not None:
+        hcs_with_roads = set(hc_roads['HC_Name'].dropna().tolist()) if hc_roads is not None and not hc_roads.empty else set()
+        hosp_coord_map = {
+            row['Hospital Name']: (row['Latitude'], row['Longitude'])
+            for _, row in hosp_points.iterrows()
+            if pd.notna(row.get('Latitude')) and pd.notna(row.get('Longitude'))
+        }
+        for _, hc in hc_points.iterrows():
+            hc_name = hc.get('HC_Name') or hc.get('Health center', '')
+            if hc_name in hcs_with_roads:
+                continue
+            ref_hosp = hc.get('referral_hospital')
+            if not ref_hosp or ref_hosp not in hosp_coord_map:
+                continue
+            hc_lat, hc_lon = hc.geometry.y, hc.geometry.x
+            hosp_lat, hosp_lon = hosp_coord_map[ref_hosp]
+            traces.append(go.Scattermapbox(
+                lat=[hc_lat, hosp_lat],
+                lon=[hc_lon, hosp_lon],
+                mode='lines',
+                hoverinfo='text',
+                hovertext=f"{hc_name} → {ref_hosp} (straight line, no road data)",
+                line=dict(width=1, color='rgba(100, 200, 255, 0.2)'),
+                showlegend=False
+            ))
+
     # Add health posts if enabled
     if show_health_posts and hp_gdf is not None and not hp_gdf.empty:
         traces.append(go.Scattermapbox(
