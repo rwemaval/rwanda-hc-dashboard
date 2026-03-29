@@ -1401,16 +1401,22 @@ def main():
             }
             mapping_df["_color"] = mapping_df["Scenario_MAP1"].map(COLOR_MAP).fillna("#dfe6e9")
             mapping_df["_size"]  = mapping_df["Scenario_MAP1"].map(SIZE_MAP).fillna(7)
+            # Sub-district average referral distance
+            sub_avg_dist = (
+                mapping_df.groupby("sub_district")["dist_km_to_referral"]
+                .mean().round(1).rename("sub_avg_ref_dist")
+            )
+            mapping_df = mapping_df.join(sub_avg_dist, on="sub_district")
+
             def _ref_label(row):
                 ref = row.get("referral_hospital") or row.get("nearest_ref") or "N/A"
                 dist_col = "dist_km_to_referral" if pd.notna(row.get("dist_km_to_referral")) else "dist_km_to_ref"
                 d = row.get(dist_col)
                 dist_str = f"{d:.1f} km" if pd.notna(d) else "N/A"
+                sub_avg = row.get("sub_avg_ref_dist")
+                avg_str = f"{sub_avg:.1f} km" if pd.notna(sub_avg) else "N/A"
                 above = " ⚡ above avg" if row.get("above_avg_dist") else ""
-                return f"Distance to {ref}: {dist_str}{above}"
-
-            # Compute global average referral distance for display
-            avg_ref_dist = mapping_df["dist_km_to_referral"].dropna().mean()
+                return f"Distance to {ref}: {dist_str}{above}<br>Sub-district avg referral dist: {avg_str}"
 
             mapping_df["_label"] = (
                 mapping_df["name"] + "<br>" +
@@ -1427,7 +1433,6 @@ def main():
 
             with col_legend:
                 st.markdown("#### Legend")
-                st.info(f"⚡ **Above avg** = referral distance > **{avg_ref_dist:.1f} km** (national average)")
                 legend_items = [
                     ("◆", "#a855f7", "MHC → District Hospital"),
                     ("●", "#c0392b", "HC → MHC (high-vol + far)"),
