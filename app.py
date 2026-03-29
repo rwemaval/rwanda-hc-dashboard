@@ -1434,7 +1434,7 @@ def main():
             with col_legend:
                 st.markdown("#### Legend")
                 legend_items = [
-                    ("◆", "#a855f7", "MHC → District Hospital"),
+                    ("●", "#a855f7", "MHC → District Hospital"),
                     ("●", "#c0392b", "HC → MHC (high-vol + far)"),
                     ("●", "#e67e22", "HC → MHC (A1: high-volume)"),
                     ("●", "#d35400", "HC → MHC (A1: distance-driven)"),
