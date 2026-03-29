@@ -41,7 +41,10 @@ st.set_page_config(
 
 # Mapbox configuration
 # Token will be loaded from Streamlit secrets or environment variables
-MAPBOX_TOKEN = st.secrets.get("MAPBOX_TOKEN", os.environ.get("MAPBOX_TOKEN", "your-mapbox-token-here"))
+try:
+    MAPBOX_TOKEN = st.secrets.get("MAPBOX_TOKEN", os.environ.get("MAPBOX_TOKEN", ""))
+except Exception:
+    MAPBOX_TOKEN = os.environ.get("MAPBOX_TOKEN", "")
 
 # Initialize session state
 if 'selected_sub_district' not in st.session_state:
@@ -712,7 +715,7 @@ def create_optimized_map(map_data, show_roads=True, show_health_posts=False,
     fig.update_layout(
         mapbox=dict(
             style="carto-darkmatter",
-            accesstoken=MAPBOX_TOKEN,
+            **({"accesstoken": MAPBOX_TOKEN} if MAPBOX_TOKEN else {}),
             zoom=6.5,
             center=dict(lat=-1.9403, lon=29.8739)
         ),
