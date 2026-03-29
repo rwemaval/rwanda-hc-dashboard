@@ -1,0 +1,26 @@
+# Credentials — never commit
+DHIS2_credential.json
+*.json
+secrets.toml
+.streamlit/secrets.toml
+
+# Large raw data
+*.csv
+*.ipynb
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.env
+venv/
+.venv/
+
+# macOS
+.DS_Store
+*.DS_Store
+
+# Output files
+*.html
+*.png
+optimization_outputs/
